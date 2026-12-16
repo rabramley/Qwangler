@@ -100,8 +100,9 @@ class MediaTree(textual.widgets.DirectoryTree):
         if not audio_files:
             status = None
         else:
+            app: Any = self.app
             included_count = len(
-                audio_files & self.app.playlist_tracks
+                audio_files & app.playlist_tracks
             )
 
             if included_count == len(audio_files):
@@ -116,7 +117,7 @@ class MediaTree(textual.widgets.DirectoryTree):
 
     def render_label(
         self,
-        node: textual.widgets.TreeNode,
+        node: Any,
         base_style,
         style,
     ) -> Text:
@@ -141,7 +142,8 @@ class MediaTree(textual.widgets.DirectoryTree):
 
         elif (
             path.suffix.lower() in config["audio_suffixes"]
-            and self.app.track_is_in_playlist(path)
+            and (app := getattr(self.app, "track_is_in_playlist", None)) is not None
+            and app(path)
         ):
             label.append(" ✓", style="bold green")
 
@@ -209,7 +211,9 @@ class PlaylistApp(App[None]):
         #status { height: 3; padding: 1 2; background: $boost; }
     """
 
-    BINDINGS: ClassVar[list[Binding]] = [
+    BINDINGS: ClassVar[
+        list[Binding | tuple[str, str] | tuple[str, str, str]]
+    ] = [
         Binding("q", "quit", "Quit"),
         Binding("enter", "activate", "Add / open", show=True),
         Binding("a", "add_folder", "Add folder", show=True),
@@ -339,8 +343,10 @@ class PlaylistApp(App[None]):
                         self.add_track(path)
                     elif path.suffix.lower() in config["playlist_suffixes"]:
                         self.load_playlist(path)
-        elif isinstance(focused, textual.widgets.ListView) and focused.highlighted_child is not None:
-            self.notify(str(focused.highlighted_child.path))
+        elif isinstance(focused, textual.widgets.ListView):
+            highlighted = focused.highlighted_child
+            if isinstance(highlighted, TrackItem):
+                self.notify(str(highlighted.path))
 
     #
     # Add tracks to playlist
